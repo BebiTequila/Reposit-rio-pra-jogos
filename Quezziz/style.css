@@ -1,0 +1,274 @@
+# Pasta: `Quezziz`
+
+Dentro desta pasta há 3 arquivos: `index.html`, `style.css`, `script.js`.
+
+---
+
+## index.html
+
+```html
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Quezziz</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>Quezziz</h1>
+    <div id="score">Acertos: 0</div>
+  </header>
+
+  <main>
+    <section id="game-area">
+      <p id="question" class="justified"></p>
+
+      <div id="options" role="list"></div>
+
+      <div id="feedback" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <div id="end-screen" class="hidden">
+    <p id="end-text"></p>
+    <div class="end-buttons">
+      <button id="retry">Tentar novamente</button>
+      <button id="quit">Parar</button>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
+```
+
+---
+
+## style.css
+
+```css
+:root{
+  --bg: #2b2b2b; /* cinza escuro */
+  --text: #ffffff; /* branco */
+  --card: #3a3a3a;
+  --accent: #4caf50;
+  --danger: #e53935;
+}
+
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;font-family:Inter, Roboto, Arial, sans-serif;background:var(--bg);color:var(--text)}
+header{display:flex;align-items:center;justify-content:center;padding:18px 24px;position:relative}
+header h1{margin:0;font-size:28px}
+#score{position:absolute;right:18px;top:14px;background:transparent;font-weight:600}
+
+main{display:flex;justify-content:center;padding:20px}
+#game-area{width:100%;max-width:800px;background:var(--card);padding:24px;border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,0.4)}
+#question{font-size:18px;margin:0 0 18px;text-align:justify}
+.justified{text-align:justify}
+
+#options{display:grid;grid-template-columns:1fr;gap:12px}
+.option-btn{padding:12px 14px;border-radius:8px;border:1px solid rgba(255,255,255,0.08);background:transparent;color:var(--text);cursor:pointer;text-align:left}
+.option-btn:hover{transform:translateY(-2px)}
+.option-btn[disabled]{opacity:0.6;cursor:not-allowed}
+
+#feedback{margin-top:14px;font-weight:700;min-height:22px}
+
+#end-screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#end-screen .hidden{display:none}
+#end-screen > p{background:var(--card);padding:20px;border-radius:10px;color:var(--text)}
+.end-buttons{display:flex;gap:12px;margin-top:14px}
+.end-buttons button{padding:10px 14px;border-radius:8px;border:1px solid rgba(255,255,255,0.08);background:transparent;color:var(--text);cursor:pointer}
+
+/* small responsiveness */
+@media (max-width:520px){#game-area{padding:16px}header h1{font-size:22px}}
+```
+
+---
+
+## script.js
+
+```javascript
+// Dados do jogo: cada item tem a 'term' (pergunta) e a 'correct' (definição correta)
+const questionsBase = [
+  {
+    term: 'Requisitos',
+    correct: 'Por finalidade define requisitos'
+  },
+  {
+    term: 'Design',
+    correct: 'Visa transformar o modelo e arquitetura de interface'
+  },
+  {
+    term: 'Construção',
+    correct: 'Concretizar o projeto por meio da codificação'
+  },
+  {
+    term: 'Estrutura',
+    correct: 'Fase de vida, onde aplica os conceitos de software'
+  },
+  {
+    term: 'Testes',
+    correct: 'Verifica erros'
+  },
+  {
+    term: 'Implantação',
+    correct: 'Implanta instalação ao usuário'
+  }
+];
+
+// Função para criar opções erradas plausíveis baseadas no contexto
+function makeDistractors(correct, term) {
+  // Algumas frases parecidas, mudando verbo ou contexto
+  const baseDistractors = [
+    'Define metas e objetivos do sistema',
+    'Documenta as especificações técnicas completas',
+    'Ajusta a interface para o usuário final',
+    'Integra componentes e gerencia dependências',
+    'Executa validações e verifica requisitos',
+    'Prepara o ambiente para desenvolvimento',
+    'Realiza a manutenção pós-uso',
+    'Verifica desempenho e otimização',
+    'Instala atualizações automáticas',
+    'Cria protótipos visuais iniciais'
+  ];
+
+  // Começamos com uma cópia e removemos qualquer que seja idêntica à resposta correta
+  const candidates = baseDistractors.filter(d => d !== correct);
+
+  // Escolhemos 4 aleatórias
+  shuffleArray(candidates);
+  return candidates.slice(0,4);
+}
+
+// util
+function shuffleArray(a){
+  for(let i=a.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [a[i],a[j]]=[a[j],a[i]];
+  }
+}
+
+// Estado do jogo
+let questions = []; // será array com objetos {term, correct, options:[]}
+let currentIndex = 0;
+let score = 0;
+
+const questionEl = document.getElementById('question');
+const optionsEl = document.getElementById('options');
+const feedbackEl = document.getElementById('feedback');
+const scoreEl = document.getElementById('score');
+const endScreen = document.getElementById('end-screen');
+const endText = document.getElementById('end-text');
+const retryBtn = document.getElementById('retry');
+const quitBtn = document.getElementById('quit');
+
+function initGame(){
+  // monta perguntas com opções (uma correta + 4 erradas plausíveis)
+  questions = questionsBase.map(q => {
+    const distractors = makeDistractors(q.correct, q.term);
+    const options = [q.correct, ...distractors];
+    shuffleArray(options);
+    return {term: q.term, correct: q.correct, options};
+  });
+
+  shuffleArray(questions);
+  currentIndex = 0;
+  score = 0;
+  scoreEl.textContent = `Acertos: ${score}`;
+  endScreen.classList.add('hidden');
+  document.body.style.background = getComputedStyle(document.documentElement).getPropertyValue('--bg');
+  showQuestion();
+}
+
+function showQuestion(){
+  feedbackEl.textContent = '';
+  optionsEl.innerHTML = '';
+  if(currentIndex >= questions.length){
+    finishGame();
+    return;
+  }
+
+  const current = questions[currentIndex];
+  questionEl.textContent = `${current.term}: ${current.term === 'Requisitos' ? 'Por finalidade define requisitos' : ''}`;
+
+  // NOTE: The user requested that the machine "apresentar a definição dos termos" —
+  // interpretation: we present the TERM and the user must pick its exact definition.
+  // Therefore we show the term as the question heading and the options containing definitions.
+  questionEl.textContent = `${current.term}`;
+
+  // cria botões de opções
+  current.options.forEach(opt => {
+    const btn = document.createElement('button');
+    btn.className = 'option-btn';
+    btn.type = 'button';
+    btn.textContent = opt;
+    btn.onclick = () => handleAnswer(btn, opt, current.correct);
+    optionsEl.appendChild(btn);
+  });
+}
+
+function handleAnswer(btn, selected, correct){
+  // desabilita todas as opções
+  Array.from(optionsEl.children).forEach(b => b.disabled = true);
+
+  const isRight = selected === correct;
+  if(isRight){
+    score++;
+    scoreEl.textContent = `Acertos: ${score}`;
+    showTemporaryBg('success');
+    feedbackEl.textContent = 'Correto!';
+  } else {
+    showTemporaryBg('error');
+    feedbackEl.textContent = `Errado! Resposta correta: "${correct}"`;
+  }
+
+  // avança após breve intervalo
+  setTimeout(() => {
+    currentIndex++;
+    showQuestion();
+  }, 900);
+}
+
+function showTemporaryBg(type){
+  const orig = getComputedStyle(document.documentElement).getPropertyValue('--bg') || '#2b2b2b';
+  if(type === 'success'){
+    document.body.style.background = 'rgb(76,175,80)'; // verde
+  } else {
+    document.body.style.background = 'rgb(229,57,53)'; // vermelho
+  }
+  setTimeout(()=>{
+    document.body.style.background = orig;
+  },600);
+}
+
+function finishGame(){
+  endText.textContent = `Fim de jogo! Você acertou ${score} de ${questions.length} perguntas.`;
+  endScreen.classList.remove('hidden');
+}
+
+retryBtn.addEventListener('click', ()=>{
+  initGame();
+});
+quitBtn.addEventListener('click', ()=>{
+  endScreen.classList.add('hidden');
+  feedbackEl.textContent = 'Jogo encerrado. Obrigado por jogar!';
+  // não reiniciar
+});
+
+// inicializa quando carregar
+window.addEventListener('load', ()=>{
+  initGame();
+});
+```
+
+---
+
+### Como usar
+
+1. Crie uma pasta chamada `Quezziz` no seu computador.
+2. Dentro dela, crie os 3 arquivos `index.html`, `style.css` e `script.js` com os conteúdos acima (copie/cole).
+3. Abra `index.html` no navegador.
+
+Boa diversão! Se quiser, posso gerar um arquivo .zip com tudo já montado (peça que eu gere e eu crio os arquivos aqui para download).
